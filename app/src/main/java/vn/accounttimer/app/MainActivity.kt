@@ -4,6 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.view.DragEvent
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.widget.GridLayout
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -37,8 +44,7 @@ class MainActivity : Activity() {
     private lateinit var summary: TextView
     private val prefs by lazy { getSharedPreferences("account_timer", MODE_PRIVATE) }
     private val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-    private var dragView: View? = null
-    private var dragStartY = 0f
+    private var draggingId: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,7 +99,41 @@ class MainActivity : Activity() {
         outer.addView(hint)
 
         val scroll = ScrollView(this)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setOnDragListener { _, event ->
+                when (event.action) {
+                    DragEvent.ACTION_DRAG_STARTED -> true
+                    DragEvent.ACTION_DRAG_LOCATION -> true
+                    DragEvent.ACTION_DROP -> {
+                        val sourceId = draggingId
+                        if (sourceId != null) {
+                            val from = accounts.indexOfFirst { it.id == sourceId }
+                            if (from >= 0) {
+                                var target = childCount
+                                for (i in 0 until childCount) {
+                                    val child = getChildAt(i)
+                                    if (event.y < child.y + child.height / 2f) {
+                                        target = i
+                                        break
+                                    }
+                                }
+                                val item = accounts.removeAt(from)
+                                accounts.add(target.coerceIn(0, accounts.size), item)
+                                saveAccounts()
+                            }
+                        }
+                        true
+                    }
+                    DragEvent.ACTION_DRAG_ENDED -> {
+                        draggingId = null
+                        renderRows()
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
         scroll.addView(list)
         outer.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -116,13 +156,11 @@ class MainActivity : Activity() {
                 background = rounded(Color.WHITE, 12)
                 elevation = dp(1).toFloat()
             }
-            val avatar = TextView(this).apply {
-                text = item.avatar
-                textSize = 21f
-                gravity = Gravity.CENTER
+            val avatar = AccountAvatarView(this, item.avatar).apply {
                 setOnClickListener { chooseAvatar(item) }
+                contentDescription = "Chọn biểu tượng cho " + item.name
             }
-            row.addView(avatar, LinearLayout.LayoutParams(dp(38), dp(42)))
+            row.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
 
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val name = TextView(this).apply {
@@ -153,42 +191,9 @@ class MainActivity : Activity() {
             row.addView(smallButton("×") { delete(item) })
 
             row.setOnLongClickListener {
-                dragView = row
-                dragStartY = row.y
-                row.alpha = 0.65f
-                true
-            }
-            row.setOnTouchListener { v, event ->
-                if (dragView !== row) return@setOnTouchListener false
-                when (event.action) {
-                    MotionEvent.ACTION_MOVE -> {
-                        val parent = list
-                        val targetY = event.rawY - dp(25)
-                        val currentIndex = parent.indexOfChild(row)
-                        var targetIndex = currentIndex
-                        for (i in 0 until parent.childCount) {
-                            val child = parent.getChildAt(i)
-                            if (child !== row && targetY > child.y && targetY < child.y + child.height) {
-                                targetIndex = i
-                                break
-                            }
-                        }
-                        if (targetIndex != currentIndex && targetIndex >= 0) {
-                            accounts.add(targetIndex, accounts.removeAt(currentIndex))
-                            parent.removeView(row)
-                            parent.addView(row, targetIndex)
-                            saveAccounts()
-                        }
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        row.alpha = 1f
-                        dragView = null
-                        renderRows()
-                        true
-                    }
-                    else -> true
-                }
+                draggingId = item.id
+                val clip = ClipData.newPlainText("account_id", item.id.toString())
+                row.startDragAndDrop(clip, View.DragShadowBuilder(row), row, 0)
             }
 
             val lp = LinearLayout.LayoutParams(
@@ -276,11 +281,49 @@ class MainActivity : Activity() {
     }
 
     private fun chooseAvatar(item: AccountItem) {
-        val icons = arrayOf("⭐", "🌟", "✨", "🌙", "☀️", "🌸", "💠", "🩵", "💜", "🪽", "🍀", "🐱")
-        AlertDialog.Builder(this).setTitle("Chọn biểu tượng")
-            .setItems(icons) { _, which ->
-                item.avatar = icons[which]; saveAccounts(); renderRows()
-            }.show()
+        val choices = listOf(
+            "clock" to "Đồng hồ", "star" to "Ngôi sao", "moon" to "Mặt trăng", "sun" to "Mặt trời",
+            "diamond" to "Kim cương", "heart" to "Trái tim", "leaf" to "Lá", "shield" to "Khiên",
+            "crown" to "Vương miện", "bolt" to "Tia sét", "flower" to "Hoa", "planet" to "Hành tinh",
+            "cat" to "Mèo", "gem" to "Pha lê", "cloud" to "Mây", "flame" to "Ngọn lửa"
+        )
+        lateinit var dialog: AlertDialog
+        val grid = GridLayout(this).apply {
+            columnCount = 4
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        choices.forEach { (id, label) ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(7), dp(4), dp(7))
+                setOnClickListener {
+                    item.avatar = id
+                    saveAccounts()
+                    renderRows()
+                    dialog.dismiss()
+                }
+            }
+            cell.addView(AccountAvatarView(this, id), LinearLayout.LayoutParams(dp(46), dp(46)))
+            cell.addView(TextView(this).apply {
+                text = label
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(55, 62, 78))
+            })
+            val lp = GridLayout.LayoutParams().apply {
+                width = dp(76)
+                height = dp(78)
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            }
+            grid.addView(cell, lp)
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Chọn biểu tượng")
+            .setView(grid)
+            .setNegativeButton("Đóng", null)
+            .create()
+        dialog.show()
     }
 
     private fun delete(item: AccountItem) {
@@ -317,6 +360,56 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) { accounts.clear() }
     }
+
+
+private class AccountAvatarView(context: android.content.Context, private val avatarId: String) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val palette = intArrayOf(
+        Color.rgb(44,105,180), Color.rgb(116,83,176), Color.rgb(22,145,133),
+        Color.rgb(218,133,54), Color.rgb(190,78,104), Color.rgb(73,125,145)
+    )
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val side = minOf(width, height).toFloat()
+        val cx = width / 2f
+        val cy = height / 2f
+        val u = side / 46f
+        paint.style = Paint.Style.FILL
+        paint.color = palette[(avatarId.hashCode() and Int.MAX_VALUE) % palette.size]
+        canvas.drawCircle(cx, cy, side * .46f, paint)
+        paint.color = Color.WHITE
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = side * .075f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        val p = Path()
+        fun line(vararg xy: Float) {
+            p.reset()
+            p.moveTo(cx + xy[0]*u, cy + xy[1]*u)
+            var i = 2
+            while (i < xy.size) { p.lineTo(cx + xy[i]*u, cy + xy[i+1]*u); i += 2 }
+            canvas.drawPath(p, paint)
+        }
+        when (avatarId) {
+            "clock" -> { canvas.drawCircle(cx,cy,side*.25f,paint); line(0f,-9f,0f,0f,8f,5f) }
+            "star" -> line(0f,-14f,3f,-4f,14f,-4f,5f,3f,9f,14f,0f,7f,-9f,14f,-5f,3f,-14f,-4f,-3f,-4f,0f,-14f)
+            "moon" -> line(6f,-14f,0f,-12f,-7f,-6f,-9f,2f,-5f,10f,3f,13f,11f,10f,4f,9f,-2f,4f,-3f,-3f,0f,-9f,6f,-14f)
+            "sun" -> { canvas.drawCircle(cx,cy,side*.18f,paint); for(i in 0..7) { val a=i*Math.PI/4; line((kotlin.math.cos(a)*11).toFloat(),(kotlin.math.sin(a)*11).toFloat(),(kotlin.math.cos(a)*16).toFloat(),(kotlin.math.sin(a)*16).toFloat()) } }
+            "diamond", "gem" -> line(0f,-15f,12f,-4f,0f,15f,-12f,-4f,0f,-15f,0f,15f)
+            "heart" -> { p.reset(); p.moveTo(cx,cy+13*u); p.cubicTo(cx-20*u,cy+u,cx-13*u,cy-13*u,cx,cy-5*u); p.cubicTo(cx+13*u,cy-13*u,cx+20*u,cy+u,cx,cy+13*u); canvas.drawPath(p,paint) }
+            "leaf" -> { p.reset(); p.moveTo(cx-13*u,cy+10*u); p.cubicTo(cx-15*u,cy-10*u,cx+8*u,cy-17*u,cx+14*u,cy-13*u); p.cubicTo(cx+14*u,cy+7*u,cx-4*u,cy+16*u,cx-13*u,cy+10*u); canvas.drawPath(p,paint); line(-12f,11f,10f,-10f) }
+            "shield" -> line(-12f,-12f,12f,-12f,10f,5f,0f,15f,-10f,5f,-12f,-12f)
+            "crown" -> line(-14f,8f,-12f,-7f,-4f,0f,0f,-12f,5f,0f,13f,-7f,14f,8f,-14f,8f)
+            "bolt" -> line(3f,-15f,-9f,3f,-1f,3f,-4f,15f,10f,-2f,2f,-2f,-15f)
+            "flower" -> { for(i in 0..4) { val a=i*2*Math.PI/5; canvas.drawCircle(cx+(kotlin.math.cos(a)*8).toFloat()*u,cy+(kotlin.math.sin(a)*8).toFloat()*u,4*u,paint) }; canvas.drawCircle(cx,cy,3*u,paint) }
+            "planet" -> { canvas.drawCircle(cx,cy,side*.18f,paint); p.reset(); p.addOval(RectF(cx-18*u,cy-7*u,cx+18*u,cy+7*u),Path.Direction.CW); canvas.drawPath(p,paint) }
+            "cat" -> { line(-12f,-5f,-12f,-14f,-4f,-9f,4f,-9f,12f,-14f,12f,-5f,12f,7f,5f,13f,-5f,13f,-12f,7f,-12f,-5f); canvas.drawCircle(cx-5*u,cy,1.3f*u,paint); canvas.drawCircle(cx+5*u,cy,1.3f*u,paint) }
+            "cloud" -> { p.reset(); p.moveTo(cx-14*u,cy+7*u); p.cubicTo(cx-20*u,cy-2*u,cx-10*u,cy-9*u,cx-4*u,cy-6*u); p.cubicTo(cx,cy-18*u,cx+15*u,cy-12*u,cx+14*u,cy-3*u); p.cubicTo(cx+23*u,cy,cx+17*u,cy+9*u,cx+10*u,cy+8*u); p.close(); canvas.drawPath(p,paint) }
+            "flame" -> { p.reset(); p.moveTo(cx,cy+15*u); p.cubicTo(cx-17*u,cy+8*u,cx-8*u,cy-3*u,cx-3*u,cy-14*u); p.cubicTo(cx+2*u,cy-5*u,cx+13*u,cy-2*u,cx+11*u,cy+8*u); p.cubicTo(cx+8*u,cy+16*u,cx+2*u,cy+17*u,cx,cy+15*u); canvas.drawPath(p,paint) }
+        }
+        paint.style = Paint.Style.FILL
+    }
+}
 
     companion object { private const val DAY = 24L * 60L * 60L * 1000L }
 }
