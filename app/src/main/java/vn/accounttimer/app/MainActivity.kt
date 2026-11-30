@@ -119,7 +119,9 @@ class MainActivity : Activity() {
                                     }
                                 }
                                 val item = accounts.removeAt(from)
-                                accounts.add(target.coerceIn(0, accounts.size), item)
+                                // The target index was measured before removing the dragged row.
+                                val adjustedTarget = if (from < target) target - 1 else target
+                                accounts.add(adjustedTarget.coerceIn(0, accounts.size), item)
                                 saveAccounts()
                             }
                         }
