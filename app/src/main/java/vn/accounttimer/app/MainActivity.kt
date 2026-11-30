@@ -193,7 +193,7 @@ class MainActivity : Activity() {
             row.setOnLongClickListener {
                 draggingId = item.id
                 val clip = ClipData.newPlainText("account_id", item.id.toString())
-                row.startDragAndDrop(clip, View.DragShadowBuilder(row), row, 0)
+                row.startDrag(clip, View.DragShadowBuilder(row), row, 0)
             }
 
             val lp = LinearLayout.LayoutParams(
