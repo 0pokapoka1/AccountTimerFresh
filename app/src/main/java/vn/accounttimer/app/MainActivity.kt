@@ -336,7 +336,7 @@ class MainActivity : Activity() {
         }
         dialog = AlertDialog.Builder(this)
             .setTitle("Chọn biểu tượng")
-            .setView(pickerScroll, dp(8), dp(4), dp(8), dp(4))
+            .setView(pickerScroll)
             .setNegativeButton("Đóng", null)
             .create()
         dialog.show()
