@@ -406,7 +406,7 @@ private class AccountAvatarView(context: android.content.Context, private val av
             p.reset()
             p.moveTo(cx + xy[0]*u, cy + xy[1]*u)
             var i = 2
-            while (i < xy.size) { p.lineTo(cx + xy[i]*u, cy + xy[i+1]*u); i += 2 }
+            while (i + 1 < xy.size) { p.lineTo(cx + xy[i]*u, cy + xy[i+1]*u); i += 2 }
             canvas.drawPath(p, paint)
         }
         when (avatarId) {
