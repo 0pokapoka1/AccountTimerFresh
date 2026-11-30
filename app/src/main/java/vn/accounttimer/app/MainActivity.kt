@@ -244,7 +244,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Thêm") { _, _ ->
                 val n = input.text.toString().trim()
                 if (n.isNotEmpty()) {
-                    accounts.add(AccountItem(System.nanoTime(), n, "⭐", System.currentTimeMillis() + DAY))
+                    accounts.add(AccountItem(System.nanoTime(), n, "clock", System.currentTimeMillis() + DAY))
                     saveAccounts(); renderRows()
                 }
             }.show()
@@ -354,7 +354,7 @@ class MainActivity : Activity() {
                 accounts.add(AccountItem(
                     o.optLong("id", System.nanoTime()),
                     o.optString("name", "Tài khoản"),
-                    o.optString("avatar", "⭐"),
+                    o.optString("avatar", "star").let { id -> if (id in setOf("clock", "star", "moon", "sun", "diamond", "heart", "leaf", "shield", "crown", "bolt", "flower", "planet", "cat", "gem", "cloud", "flame")) id else "star" },
                     o.optLong("expiry", System.currentTimeMillis() + DAY)
                 ))
             }
