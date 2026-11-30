@@ -365,7 +365,7 @@ class MainActivity : Activity() {
                 accounts.add(AccountItem(
                     o.optLong("id", System.nanoTime()),
                     o.optString("name", "Tài khoản"),
-                    o.optString("avatar", "star").let { id -> if (id in setOf("clock", "star", "moon", "sun", "diamond", "heart", "leaf", "shield", "crown", "bolt", "flower", "planet", "cat", "gem", "cloud", "flame")) id else "star" },
+                    o.optString("avatar", "star").let { id -> if (id in setOf("clock", "star", "moon", "sun", "diamond", "heart", "leaf", "shield", "crown", "bolt", "flower", "planet", "cat", "gem", "cloud", "flame", "butterfly", "bird", "rabbit", "fox", "bear", "dog", "paw", "fish", "whale", "turtle", "dragon", "unicorn", "mushroom", "cherry", "apple", "orange", "grape", "strawberry", "cactus", "tree", "mountain", "wave", "sailboat", "rocket", "comet", "galaxy", "sparkle", "snowflake", "rain", "rainbow", "umbrella", "key", "lock", "book", "pencil", "camera", "music", "headphones", "gamepad", "trophy", "medal", "gift", "bell", "coffee")) id else "star" },
                     o.optLong("expiry", System.currentTimeMillis() + DAY)
                 ))
             }
