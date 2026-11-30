@@ -119,7 +119,6 @@ class MainActivity : Activity() {
                                     }
                                 }
                                 val item = accounts.removeAt(from)
-                                // The target index was measured before removing the dragged row.
                                 val adjustedTarget = if (from < target) target - 1 else target
                                 accounts.add(adjustedTarget.coerceIn(0, accounts.size), item)
                                 saveAccounts()
@@ -313,8 +312,8 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     item.avatar = id
                     saveAccounts()
-                    renderRows()
                     dialog.dismiss()
+                    renderRows()
                 }
             }
             cell.addView(AccountAvatarView(this, id), LinearLayout.LayoutParams(dp(46), dp(46)))
@@ -331,12 +330,20 @@ class MainActivity : Activity() {
             }
             grid.addView(cell, lp)
         }
+        val pickerScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(grid)
+        }
         dialog = AlertDialog.Builder(this)
             .setTitle("Chọn biểu tượng")
-            .setView(grid)
+            .setView(pickerScroll, dp(8), dp(4), dp(8), dp(4))
             .setNegativeButton("Đóng", null)
             .create()
         dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
     }
 
     private fun delete(item: AccountItem) {
@@ -373,7 +380,6 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) { accounts.clear() }
     }
-
 
 private class AccountAvatarView(context: android.content.Context, private val avatarId: String) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
